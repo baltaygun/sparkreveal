@@ -23,8 +23,8 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}.two{display:g
 <ul class="t mut"><li>Faces should be large and well lit. Head and shoulders work best.</li><li>A plain background makes a clearer picture.</li></ul></section>
 <div id="rest" hidden>
 <section class="card"><h2>2. Frame it</h2><div class="two"><figure><canvas id="crop" width="480" height="480" tabindex="0" aria-label="Photo framing. Drag, or use arrow keys."></canvas><figcaption>Drag to move</figcaption></figure><figure><canvas id="out"></canvas><figcaption>What they will uncover</figcaption></figure></div>
-<label class="f">Zoom<input type="range" id="zoom" min="1" max="5" step=".02" value="1"></label><label class="f">Brightness<input type="range" id="light" min="-.8" max="1" step=".05" value="0"></label>
-<label class="f">Colours <span class="cnt" id="kc"></span><input type="range" id="k" min="4" max="12" step="1" value="9"></label>
+<div class="f">Style</div><div class="sz" id="st" style="grid-template-columns:1fr 1fr"><button data-s="0" class="sel" aria-pressed="true">Colour</button><button data-s="1" aria-pressed="false">Black &amp; white</button></div><label class="f">Zoom<input type="range" id="zoom" min="1" max="5" step=".02" value="1"></label><label class="f">Brightness<input type="range" id="light" min="-.8" max="1" step=".05" value="0"></label>
+<label class="f"><span id="kl">Colours</span> <span class="cnt" id="kc"></span><input type="range" id="k" min="4" max="12" step="1" value="9"></label>
 <div class="f">Size</div><div class="sz" id="sz"><button data-n="4">Quick<small>16 puzzles</small></button><button data-n="6" class="sel">Classic<small>36 puzzles</small></button><button data-n="8">Grand<small>64 puzzles</small></button></div><p class="mut" id="szt" style="margin-top:8px;font-size:15px"></p></section>
 <section class="card"><h2>3. Add your words</h2><label class="f" style="margin-top:0">Their name<input type="text" id="to" maxlength="40" autocomplete="off"></label><label class="f">Your name<input type="text" id="from" maxlength="40" autocomplete="off"></label><label class="f">First line they see <span class="cnt">(optional)</span><input type="text" id="note" maxlength="140" placeholder="There is a photo hidden in here…" autocomplete="off"></label><label class="f">Secret message, shown at the end <span class="cnt" id="mc"></span><textarea id="msg" maxlength="500"></textarea></label></section>
 <section class="card"><h2>4. Send it</h2><button class="main" id="mk" style="width:100%">Create my gift link</button><div id="done" hidden><div id="link"></div><div class="row"><button class="main" id="copy">Copy link</button><button id="share">Share</button><button id="try">Try it first</button></div><p class="mut" style="margin:14px 0 8px">If a messaging app cuts the link short, send this file instead. It is easiest to open on a computer.</p><button id="dl" style="width:100%">Download gift file</button><p class="mut" style="margin-top:12px">Save the link somewhere safe. The whole gift lives inside it, so we cannot recover it for you.</p></div></section></div>
@@ -69,8 +69,11 @@ function prepare(rgba,S,N,opt){
   for(let y=0;y<N;y++)for(let x=0;x<N;x++){const y0=Math.floor(y*S/N),y1=Math.max(y0+1,Math.floor((y+1)*S/N)),x0=Math.floor(x*S/N),x1=Math.max(x0+1,Math.floor((x+1)*S/N));let s=[0,0,0],c=0;
     for(let j=y0;j<y1;j++)for(let i=x0;i<x1;i++){const q=(j*S+i)*4;s[0]+=rgba[q];s[1]+=rgba[q+1];s[2]+=rgba[q+2];c++;}a.push(s.map(v=>v/c));}
   const at=(y,x)=>a[Math.min(N-1,Math.max(0,y))*N+Math.min(N-1,Math.max(0,x))],gam=Math.pow(2,-o.light);
+  // black & white: stretch the greys so the photo uses the full range from paper white to near black
+  let lo=0,hi=255;if(o.bw){const g=a.map(p=>p[0]*.3+p[1]*.59+p[2]*.11).sort((x,y)=>x-y);lo=g[Math.floor(g.length*.03)];hi=Math.max(lo+30,g[Math.floor(g.length*.97)]);}
   return a.map((p,i)=>{const y=Math.floor(i/N),x=i%N,nb=[at(y-1,x),at(y+1,x),at(y,x-1),at(y,x+1)];
     let q=p.map((v,c)=>v+.45*(v-(nb[0][c]+nb[1][c]+nb[2][c]+nb[3][c])/4));const m=q[0]*.3+q[1]*.59+q[2]*.11;
+    if(o.bw){const v=22+233*Math.pow(Math.min(1,Math.max(0,(m-lo)/(hi-lo))),gam);return[v,v,v];}
     return q.map(v=>{v=Math.min(255,Math.max(0,m+(v-m)*o.sat));return 255*Math.pow(v/255,gam);});});}
 function pixelArt(px,N,K,beta){
   const L=px.map(lab),n=N*N,mean=[0,1,2].map(c=>L.reduce((s,p)=>s+p[c],0)/n);let C=[mean];
@@ -93,7 +96,7 @@ function repair(t,cost,K){const g=t.map(r=>r.slice()),seen={};let s=solve(clues(
 const tile=(g,z,a,b)=>Array.from({length:z},(_,y)=>g[a*z+y].slice(b*z,b*z+z));
 function build(px,n,z,K,beta){const N=n*z,{g,pal,K:k,cost}=pixelArt(px,N,K,beta||60),out=g.map(r=>r.slice());
   for(let a=0;a<n;a++)for(let b=0;b<n;b++)repair(tile(g,z,a,b),(y,x,c)=>cost(a*z+y,b*z+x,c),k).forEach((r,y)=>r.forEach((v,x)=>{out[a*z+y][b*z+x]=v;}));
-  return{n,z,g:out,pal};}
+  return{n,z,g:out,pal:k===2&&pal.every(p=>p[0]===p[1]&&p[1]===p[2])?[[255,255,255],[34,34,34]]:pal};}
 // ---- gift <-> text. Everything travels inside the link, nothing is stored on a server.
 const b64=u=>{let s='';for(const c of u)s+=String.fromCharCode(c);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');};
 const un64=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
@@ -113,15 +116,16 @@ function paint(cv,g,pal,px){px=px||1;const N=g.length;cv.width=cv.height=N*px;co
 const dark=c=>c[0]*.3+c[1]*.59+c[2]*.11<140;
 
 $('#hh').innerHTML=heartSvg('h');const PLAY=new URL('../',location.href.split('#')[0]).href;
-let im,cx=.5,cy=.5,n=6,res,url,timer;const C=$('#crop'),X=C.getContext('2d',{willReadFrequently:true});
+let bw=0,ks=[9,5],im,cx=.5,cy=.5,n=6,res,url,timer;const C=$('#crop'),X=C.getContext('2d',{willReadFrequently:true});
 const TXT={4:'The fastest to finish. Best for a simple close-up.',6:'The best balance for most photos.',8:'A long one to enjoy over a few evenings, with the most detail.'};
 async function file(f){if(!f)return;const u=URL.createObjectURL(f),i=new Image();i.src=u;try{await i.decode();}catch(e){toast('This photo could not be opened. Try a JPG or PNG.');URL.revokeObjectURL(u);return;}
   const s=Math.min(1,1600/Math.max(i.naturalWidth,i.naturalHeight)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(i.naturalWidth*s));c.height=Math.max(1,Math.round(i.naturalHeight*s));const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);im=c;cx=.5;cy=c.height>c.width?.4:.5;$('#zoom').value=1;$('#light').value=0;$('#rest').hidden=false;$('#drop b').textContent='Choose a different photo';view();$('#rest').scrollIntoView({behavior:'smooth'});}
 const side=()=>Math.min(im.width,im.height)/$('#zoom').value;
 function view(){const s=side(),hx=s/2/im.width,hy=s/2/im.height;cx=Math.min(1-hx,Math.max(hx,cx));cy=Math.min(1-hy,Math.max(hy,cy));X.imageSmoothingQuality='high';X.drawImage(im,cx*im.width-s/2,cy*im.height-s/2,s,s,0,0,480,480);stale();clearTimeout(timer);timer=setTimeout(calc,140);}
-function calc(){const N=n*10;res=SR.build(SR.prepare(X.getImageData(0,0,480,480).data,480,N,{light:+$('#light').value}),n,10,+$('#k').value);paint($('#out'),res.g,res.pal,Math.round(960/N));$('#kc').textContent='('+res.pal.length+')';$('#szt').textContent=TXT[n];}
+function calc(){const N=n*10;res=SR.build(SR.prepare(X.getImageData(0,0,480,480).data,480,N,{light:+$('#light').value,bw}),n,10,+$('#k').value);paint($('#out'),res.g,res.pal,Math.round(960/N));$('#kc').textContent='('+res.pal.length+')';$('#szt').textContent=TXT[n];}
 function stale(){$('#done').hidden=true;url=null;$('#mk').textContent='Create my gift link';}
 $('#file').onchange=e=>file(e.target.files[0]);const D=$('#drop');D.ondragover=e=>{e.preventDefault();D.classList.add('over');};D.ondragleave=()=>D.classList.remove('over');D.ondrop=e=>{e.preventDefault();D.classList.remove('over');file(e.dataTransfer.files[0]);};
+document.querySelectorAll('#st button').forEach(b=>b.onclick=()=>{const k=$('#k');ks[bw]=+k.value;bw=+b.dataset.s;k.min=bw?2:4;k.max=bw?7:12;k.value=ks[bw];$('#kl').textContent=bw?'Shades':'Colours';document.querySelectorAll('#st button').forEach(q=>{q.classList.toggle('sel',q===b);q.setAttribute('aria-pressed',q===b);});view();});
 ['zoom','light','k'].forEach(i=>$('#'+i).oninput=view);document.querySelectorAll('#sz button').forEach(b=>b.onclick=()=>{n=+b.dataset.n;document.querySelectorAll('#sz button').forEach(q=>q.classList.toggle('sel',q===b));view();});
 let p=null;const move=(dx,dy)=>{cx-=dx*side()/im.width;cy-=dy*side()/im.height;view();};C.onpointerdown=e=>{p=[e.clientX,e.clientY];C.setPointerCapture(e.pointerId);};C.onpointermove=e=>{if(!p)return;const w=C.clientWidth;move((e.clientX-p[0])/w,(e.clientY-p[1])/w);p=[e.clientX,e.clientY];};C.onpointerup=C.onpointercancel=()=>p=null;C.onkeydown=e=>{const m={ArrowLeft:[1,0],ArrowRight:[-1,0],ArrowUp:[0,1],ArrowDown:[0,-1]}[e.key];if(m){e.preventDefault();move(m[0]*.03,m[1]*.03);}};
 ['to','from','note','msg'].forEach(i=>$('#'+i).oninput=()=>{stale();$('#mc').textContent=`(${$('#msg').value.length}/500)`;});
