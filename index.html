@@ -80,8 +80,11 @@ function prepare(rgba,S,N,opt){
   for(let y=0;y<N;y++)for(let x=0;x<N;x++){const y0=Math.floor(y*S/N),y1=Math.max(y0+1,Math.floor((y+1)*S/N)),x0=Math.floor(x*S/N),x1=Math.max(x0+1,Math.floor((x+1)*S/N));let s=[0,0,0],c=0;
     for(let j=y0;j<y1;j++)for(let i=x0;i<x1;i++){const q=(j*S+i)*4;s[0]+=rgba[q];s[1]+=rgba[q+1];s[2]+=rgba[q+2];c++;}a.push(s.map(v=>v/c));}
   const at=(y,x)=>a[Math.min(N-1,Math.max(0,y))*N+Math.min(N-1,Math.max(0,x))],gam=Math.pow(2,-o.light);
+  // black & white: stretch the greys so the photo uses the full range from paper white to near black
+  let lo=0,hi=255;if(o.bw){const g=a.map(p=>p[0]*.3+p[1]*.59+p[2]*.11).sort((x,y)=>x-y);lo=g[Math.floor(g.length*.03)];hi=Math.max(lo+30,g[Math.floor(g.length*.97)]);}
   return a.map((p,i)=>{const y=Math.floor(i/N),x=i%N,nb=[at(y-1,x),at(y+1,x),at(y,x-1),at(y,x+1)];
     let q=p.map((v,c)=>v+.45*(v-(nb[0][c]+nb[1][c]+nb[2][c]+nb[3][c])/4));const m=q[0]*.3+q[1]*.59+q[2]*.11;
+    if(o.bw){const v=22+233*Math.pow(Math.min(1,Math.max(0,(m-lo)/(hi-lo))),gam);return[v,v,v];}
     return q.map(v=>{v=Math.min(255,Math.max(0,m+(v-m)*o.sat));return 255*Math.pow(v/255,gam);});});}
 function pixelArt(px,N,K,beta){
   const L=px.map(lab),n=N*N,mean=[0,1,2].map(c=>L.reduce((s,p)=>s+p[c],0)/n);let C=[mean];
@@ -104,7 +107,7 @@ function repair(t,cost,K){const g=t.map(r=>r.slice()),seen={};let s=solve(clues(
 const tile=(g,z,a,b)=>Array.from({length:z},(_,y)=>g[a*z+y].slice(b*z,b*z+z));
 function build(px,n,z,K,beta){const N=n*z,{g,pal,K:k,cost}=pixelArt(px,N,K,beta||60),out=g.map(r=>r.slice());
   for(let a=0;a<n;a++)for(let b=0;b<n;b++)repair(tile(g,z,a,b),(y,x,c)=>cost(a*z+y,b*z+x,c),k).forEach((r,y)=>r.forEach((v,x)=>{out[a*z+y][b*z+x]=v;}));
-  return{n,z,g:out,pal};}
+  return{n,z,g:out,pal:k===2&&pal.every(p=>p[0]===p[1]&&p[1]===p[2])?[[255,255,255],[34,34,34]]:pal};}
 // ---- gift <-> text. Everything travels inside the link, nothing is stored on a server.
 const b64=u=>{let s='';for(const c of u)s+=String.fromCharCode(c);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');};
 const un64=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
